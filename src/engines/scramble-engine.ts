@@ -1,5 +1,8 @@
 ﻿import { randomScrambleForEvent } from 'cubing/scramble';
+import { setSearchDebug } from 'cubing/search';
 import type { PuzzleType, Scramble } from '../types';
+
+setSearchDebug({ prioritizeEsbuildWorkaroundForWorkerInstantiation: true });
 
 export const PUZZLE_TYPES: PuzzleType[] = [
   '2x2',

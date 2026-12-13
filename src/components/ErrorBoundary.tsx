@@ -25,14 +25,14 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">
-          <div className="max-w-md w-full p-6 border border-red-500/40 bg-red-500/10 rounded-lg space-y-4 text-center">
-            <h1 className="text-xl font-bold text-red-600">Something went wrong</h1>
-            <p className="text-sm text-muted-foreground">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--bg)] text-[var(--fg-strong)]">
+          <div className="max-w-md w-full p-6 border border-[var(--danger-border)] bg-[var(--danger-soft)] rounded-[var(--radius-card)] space-y-4 text-center">
+            <h1 className="text-xl text-[var(--danger)]">Something went wrong</h1>
+            <p className="text-sm text-[var(--fg-muted)]">
               MeowTimer encountered an unexpected error while rendering.
             </p>
             {import.meta.env.DEV && this.state.error && (
-              <pre className="text-left text-xs p-3 bg-black/10 rounded overflow-auto max-h-48">
+              <pre className="text-left text-xs p-3 bg-[var(--surface-2)] rounded-[var(--radius-control)] overflow-auto max-h-48">
                 {this.state.error.message}
               </pre>
             )}

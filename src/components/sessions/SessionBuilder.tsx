@@ -42,8 +42,15 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
     if (j < 0 || j >= puzzles.length) return;
     const np = puzzles.slice();
     const na = attempts.slice();
-    [np[index], np[j]] = [np[j], np[index]];
-    [na[index], na[j]] = [na[j], na[index]];
+    const p1 = np[index];
+    const p2 = np[j];
+    const a1 = na[index];
+    const a2 = na[j];
+    if (p1 === undefined || p2 === undefined || a1 === undefined || a2 === undefined) return;
+    np[index] = p2;
+    np[j] = p1;
+    na[index] = a2;
+    na[j] = a1;
     update(np, na);
   };
 
@@ -51,10 +58,11 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
     if (from === to || from < 0 || to < 0 || from >= puzzles.length || to >= puzzles.length) return;
     const np = puzzles.slice();
     const na = attempts.slice();
-    const [p] = np.splice(from, 1);
-    const [a] = na.splice(from, 1);
-    np.splice(to, 0, p);
-    na.splice(to, 0, a);
+    const removedPuzzle = np.splice(from, 1)[0];
+    const removedAttempt = na.splice(from, 1)[0];
+    if (removedPuzzle === undefined || removedAttempt === undefined) return;
+    np.splice(to, 0, removedPuzzle);
+    na.splice(to, 0, removedAttempt);
     update(np, na);
   };
 
@@ -73,18 +81,18 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
           </p>
         </div>
         <div className="text-sm muted">
-          {isCombined ? <><span className="font-medium text-foreground">{puzzles.length}</span> puzzles in challenge</> : <>Total attempts: <span className="font-medium text-foreground">{total}</span></>}
+          {isCombined ? <><span className="font-medium text-[var(--fg-strong)]">{puzzles.length}</span> puzzles in challenge</> : <>Total attempts: <span className="font-medium text-[var(--fg-strong)]">{total}</span></>}
         </div>
       </div>
 
       <div className="space-y-2">
         {puzzles.length === 0 && (
-          <div className="text-sm muted border border-dashed border-border rounded-xl p-4">No puzzles yet. Add one below.</div>
+          <div className="text-sm muted border border-dashed border-[var(--border)] rounded-[var(--radius-card)] p-4">No puzzles yet. Add one below.</div>
         )}
         {puzzles.map((puzzle, index) => (
           <div
             key={`${index}-${puzzle}`}
-            className={`grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)_140px_auto] gap-2 items-center rounded-xl p-3 surface-soft border ${dragIndex === index ? 'border-blue-400' : 'border-border'}`}
+            className={`grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)_140px_auto] gap-2 items-center rounded-[var(--radius-card)] p-3 surface-soft border ${dragIndex === index ? 'border-[var(--accent-2-border)]' : 'border-[var(--border)]'}`}
             draggable={!disabled}
             onDragStart={() => setDragIndex(index)}
             onDragOver={(e) => { e.preventDefault(); }}
@@ -92,7 +100,7 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
             onDragEnd={() => setDragIndex(null)}
           >
             <div className="flex items-center gap-2 md:pt-5">
-              <span className="cursor-grab text-muted-foreground select-none" title="Drag to reorder">⋮⋮</span>
+              <span className="cursor-grab text-[var(--fg-muted)] select-none" title="Drag to reorder">⋮⋮</span>
               <span className="text-xs muted w-5">{index + 1}</span>
             </div>
             <label className="block">
@@ -122,7 +130,7 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
         <span className="text-xs muted">Drag rows to reorder. {isCombined ? 'Order = solving/split order.' : 'Order affects interleaved scramble plan.'}</span>
       </div>
 
-      {disabled && <div className="text-xs text-amber-700 dark:text-amber-400">Session is active/running; reset session to edit puzzle configuration.</div>}
+      {disabled && <div className="text-xs text-[var(--accent)]">Session is active/running; reset session to edit puzzle configuration.</div>}
     </div>
   );
 }

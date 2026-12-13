@@ -62,7 +62,7 @@ export function computeStatistics(records: SolveRecord[]): Statistics {
 
   const bestSingle = valid.length ? Math.min(...valid) : null;
   const worstSingle = valid.length ? Math.max(...valid) : null;
-  const currentSingle = effective.length ? effective[effective.length - 1] : null;
+  const currentSingle = effective.length ? effective[effective.length - 1] ?? null : null;
   const mo3 = meanOfLast(effective, 3);
   const ao5 = trimmedAverage(effective, 5);
   const ao12 = trimmedAverage(effective, 12);
@@ -104,7 +104,7 @@ export function computeTotalsStats(totals: number[]): TotalsStats {
   return {
     count: totals.length,
     bestSingle: valid.length ? Math.min(...valid) : null,
-    currentSingle: times.length ? times[times.length - 1] : null,
+    currentSingle: times.length ? times[times.length - 1] ?? null : null,
     mean: valid.length ? averageOf(valid) : null,
     bestMo3: rollingMeanBest(times, 3),
     mo3: meanOfLast(times, 3),

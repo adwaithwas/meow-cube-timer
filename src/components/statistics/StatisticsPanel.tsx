@@ -8,9 +8,9 @@ interface Props {
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border surface-soft p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-mono text-lg font-semibold mt-1">{value}</div>
+    <div className="rounded-[var(--radius-control)] border border-[var(--border)] surface-soft p-3">
+      <div className="text-[9px] uppercase tracking-[0.12em] text-[var(--fg-muted)]">{label}</div>
+      <div className="tabular text-[15px] font-medium text-[var(--accent)] mt-1">{value}</div>
     </div>
   );
 }
@@ -34,13 +34,13 @@ export function StatisticsPanel({ solves }: Props) {
         <StatCard label="Solves" value={String(stats.totalSolves)} />
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
-        <div className="rounded-lg border border-border px-3 py-2 flex items-center justify-between">
-          <span className="text-muted-foreground">+2</span>
-          <span className="font-mono">{stats.plus2Count}</span>
+        <div className="rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2 flex items-center justify-between">
+          <span className="text-[var(--fg-muted)]">+2</span>
+          <span className="tabular">{stats.plus2Count}</span>
         </div>
-        <div className="rounded-lg border border-border px-3 py-2 flex items-center justify-between">
-          <span className="text-muted-foreground">DNF</span>
-          <span className="font-mono">{stats.dnfCount}</span>
+        <div className="rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2 flex items-center justify-between">
+          <span className="text-[var(--fg-muted)]">DNF</span>
+          <span className="tabular">{stats.dnfCount}</span>
         </div>
       </div>
     </div>

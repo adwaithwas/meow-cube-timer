@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   initDB,
   saveSession,
@@ -101,9 +101,11 @@ export default function App() {
 
   // timer
   const [isRunning, setIsRunning] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const [manualEntry, setManualEntry] = useState('');
   const startRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -246,14 +248,32 @@ export default function App() {
   }, [tick]);
 
   const startTimer = useCallback(() => {
-    if (!activeSession || sessionStatus !== 'active' || isRunning) return;
+    if (!activeSession || sessionStatus !== 'active' || isRunning || isPaused) return;
     if (isCombined) {
       if (scrambles.length !== combinedPuzzles.length || combinedPuzzles.length === 0) return;
     } else {
       if (!currentIndividualScramble) return;
     }
     beginTiming();
-  }, [activeSession, sessionStatus, isRunning, isCombined, scrambles.length, combinedPuzzles.length, currentIndividualScramble, beginTiming]);
+  }, [activeSession, sessionStatus, isRunning, isPaused, isCombined, scrambles.length, combinedPuzzles.length, currentIndividualScramble, beginTiming]);
+
+  const pauseTimer = useCallback(() => {
+    if (!isRunning || isPaused || startRef.current == null) return;
+    stopRaf();
+    const currentElapsed = performance.now() - startRef.current;
+    startRef.current = null;
+    setElapsedMs(currentElapsed);
+    setIsRunning(false);
+    setIsPaused(true);
+  }, [isRunning, isPaused]);
+
+  const resumeTimer = useCallback(() => {
+    if (!isPaused) return;
+    startRef.current = performance.now() - elapsedMs;
+    setIsPaused(false);
+    setIsRunning(true);
+    rafRef.current = requestAnimationFrame(tick);
+  }, [isPaused, elapsedMs, tick]);
 
   const finishIndividualSolve = useCallback(async (finalMs: number, penalty: Penalty = 'none') => {
     if (!activeSession || !config || isCombined) return;
@@ -347,20 +367,20 @@ export default function App() {
       if (isTypingTarget(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (e.repeat) return;
+        if (e.repeat || isPaused) return;
         if (isRunning) {
           if (isCombined) void recordChallengeSplitOrStop();
           else void stopIndividualTimer();
           return;
         }
-        if (sessionStatus === 'active') {
-          const canStart = isCombined ? (scrambles.length === combinedPuzzles.length && combinedPuzzles.length > 0) : !!currentIndividualScramble;
-          if (canStart) {
-            setIsHolding(true);
-            setIsReady(false);
-            if (holdTimeoutRef.current) window.clearTimeout(holdTimeoutRef.current);
-            holdTimeoutRef.current = window.setTimeout(() => setIsReady(true), 200);
-          }
+        const canStart = sessionStatus === 'active'
+          ? (isCombined ? (scrambles.length === combinedPuzzles.length && combinedPuzzles.length > 0) : !!currentIndividualScramble)
+          : (!!activeSession && !isGenerating);
+        if (canStart) {
+          setIsHolding(true);
+          setIsReady(false);
+          if (holdTimeoutRef.current) window.clearTimeout(holdTimeoutRef.current);
+          holdTimeoutRef.current = window.setTimeout(() => setIsReady(true), 200);
         }
       }
     };
@@ -369,18 +389,22 @@ export default function App() {
       if (isTypingTarget(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (isRunning) return;
         const wasReady = isReady;
         setIsHolding(false);
         setIsReady(false);
         if (holdTimeoutRef.current) { window.clearTimeout(holdTimeoutRef.current); holdTimeoutRef.current = null; }
-        if (wasReady) startTimer();
+        if (!wasReady || isPaused || isRunning) return;
+        if (sessionStatus === 'active') {
+          startTimer();
+        } else if (activeSession && !isGenerating) {
+          void handlePrimary();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); };
-  }, [isRunning, isReady, sessionStatus, isCombined, scrambles.length, combinedPuzzles.length, currentIndividualScramble, startTimer, recordChallengeSplitOrStop, stopIndividualTimer, showNewSessionModal, sessionDrawerOpen, statsDrawerOpen]);
+  }, [isRunning, isPaused, isReady, sessionStatus, isCombined, scrambles.length, combinedPuzzles.length, currentIndividualScramble, activeSession, isGenerating, startTimer, recordChallengeSplitOrStop, stopIndividualTimer, showNewSessionModal, sessionDrawerOpen, statsDrawerOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -656,6 +680,14 @@ export default function App() {
     || (isCombined ? combinedPuzzles.length === 0 : individualPlan.length === 0)
     || (sessionStatus === 'active' && !isRunning && (isCombined ? scrambles.length !== combinedPuzzles.length : !currentIndividualScramble));
 
+  useEffect(() => {
+    if (!activeSession || isGenerating || sessionStatus !== 'idle' || scrambles.length > 0) return;
+    const hasPuzzles = isCombined ? combinedPuzzles.length > 0 : individualPlan.length > 0;
+    if (hasPuzzles) {
+      void handleGenerateScrambles();
+    }
+  }, [activeSession?.id, isCombined, combinedPuzzles.length, individualPlan.length, scrambles.length, sessionStatus, isGenerating]);
+
   const handlePrimary = () => {
     if (!activeSession || primaryDisabled) return;
     if (isRunning) {
@@ -822,17 +854,45 @@ export default function App() {
                 </section>
 
                 <section className="timer-stage text-center" aria-label="Timer">
-                  <div className="text-[10px] uppercase tracking-[0.18em] muted min-h-[1rem]">{statusLabel}</div>
-                  <div className="timer-display my-1" style={{ fontSize: 'clamp(4rem, 18vw, 10.5rem)', color: timerColor }}>
+                  <div className="text-[10px] uppercase tracking-[0.18em] muted min-h-[1rem]">{isPaused ? 'PAUSED' : statusLabel}</div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Timer surface"
+                    onPointerDown={(e) => {
+                      pointerStartRef.current = { x: e.clientX, y: e.clientY };
+                    }}
+                    onPointerUp={(e) => {
+                      if (!pointerStartRef.current) return;
+                      const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+                      const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+                      pointerStartRef.current = null;
+                      if (dx > 10 || dy > 10 || isPaused) return;
+                      if (isRunning) {
+                        if (isCombined) void recordCombinedSplit();
+                        else void stopIndividualTimer();
+                      } else if (!primaryDisabled) {
+                        void handlePrimary();
+                      }
+                    }}
+                    className="timer-display my-1 select-none touch-manipulation cursor-pointer"
+                    style={{ fontSize: 'clamp(4rem, 18vw, 10.5rem)', color: timerColor }}
+                  >
                     {displayTime()}
                   </div>
-                  <div className="timer-hint">{timerHint}</div>
+                  <div className="timer-hint">{isPaused ? 'Paused — tap Resume to continue' : timerHint}</div>
                   <div className="mt-5 flex items-center justify-center gap-2 flex-wrap">
-                    <button className="btn btn-cta btn-lg" onClick={handlePrimary} disabled={primaryDisabled}>{primaryLabel}</button>
+                    <button className="btn btn-cta btn-lg" onClick={handlePrimary} disabled={primaryDisabled || isPaused}>{primaryLabel}</button>
+                    {isRunning && (
+                      <button className="btn btn-ghost btn-sm" onClick={pauseTimer}>Pause</button>
+                    )}
+                    {isPaused && (
+                      <button className="btn btn-cta btn-sm" onClick={resumeTimer}>Resume</button>
+                    )}
                     {!focusMode && (
                       <>
-                        <button className="btn btn-ghost btn-sm" onClick={handleResetTimer}>Reset timer</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => void handleResetSession()}>Reset challenge</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => { setIsPaused(false); handleResetTimer(); }}>Reset timer</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => { setIsPaused(false); void handleResetSession(); }}>Reset challenge</button>
                       </>
                     )}
                   </div>

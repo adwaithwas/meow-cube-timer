@@ -1,29 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
-export function useKeyboardShortcuts() {
-  const [isTyping, setIsTyping] = useState(false);
+interface KeyboardShortcutOptions {
+  onSpace?: () => void;
+  onEscape?: () => void;
+}
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    // Prevent keyboard shortcuts from triggering while typing in inputs
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-      if (event.key === ' ' || event.key === 'Enter' || event.key === 'Escape') {
-        setIsTyping(true);
-      }
-    }
-    
-    // Spacebar - start/stop timer
-    if (event.key === ' ') {
-      event.preventDefault();
-      // Dispatch a custom event or call a callback
-    }
-    
-    // Escape key
-    if (event.key === 'Escape') {
-      event.preventDefault();
-    }
-  };
+export function useKeyboardShortcuts({ onSpace, onEscape }: KeyboardShortcutOptions = {}) {
+  const onSpaceRef = useRef(onSpace);
+  const onEscapeRef = useRef(onEscape);
 
   useEffect(() => {
+    onSpaceRef.current = onSpace;
+    onEscapeRef.current = onEscape;
+  }, [onSpace, onEscape]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (event.code === 'Space' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) {
+          onSpaceRef.current?.();
+        }
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        onEscapeRef.current?.();
+      }
+    };
+
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);

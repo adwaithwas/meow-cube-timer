@@ -12,13 +12,19 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
   const puzzles = config.puzzles || [];
   const attempts = config.attempts || [];
   const [dragIndex, setDragIndex] = React.useState<number | null>(null);
+  const [newPuzzle, setNewPuzzle] = React.useState<PuzzleType | ''>('');
+  const isCombined = config.mode === 'continuous';
+  const availablePuzzles = PUZZLE_TYPES.filter((p) => !puzzles.includes(p));
+  const canAdd = newPuzzle !== '' && !puzzles.includes(newPuzzle);
 
   const update = (nextPuzzles: PuzzleType[], nextAttempts: number[]) => {
     onChange({ ...config, puzzles: nextPuzzles, attempts: nextAttempts });
   };
 
-  const addPuzzle = (puzzle: PuzzleType) => {
-    update([...puzzles, puzzle], [...attempts, 5]);
+  const addPuzzle = () => {
+    if (newPuzzle === '' || puzzles.includes(newPuzzle)) return;
+    update([...puzzles, newPuzzle], [...attempts, 5]);
+    setNewPuzzle('');
   };
 
   const removePuzzle = (index: number) => {
@@ -66,21 +72,20 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
     update(np, na);
   };
 
-  const total = attempts.reduce((s, n) => s + (Number(n) || 0), 0);
-  const isCombined = config.mode === 'continuous';
+  const total = puzzles.reduce((sum, _, index) => sum + (attempts[index] ?? 5), 0);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
           <h2 className="panel-title">Session Setup</h2>
           <p className="text-sm muted mt-1">
             {isCombined
-              ? 'Combined challenge: one scramble per selected puzzle, all shown at once. Space starts one master timer and records splits in this order.'
-              : 'Individual mode: solves are timed separately. Scrambles are generated per attempt in interleaved order.'}
+              ? 'Combined challenge: one scramble per selected puzzle, solved under one master timer. Splits are recorded in the order below. Attempts do not apply.'
+              : 'Individual mode: each solve is timed separately. Attempts determine how many individual solves are generated for each puzzle, interleaved in the order below.'}
           </p>
         </div>
-        <div className="text-sm muted">
+        <div className="text-sm muted shrink-0">
           {isCombined ? <><span className="font-medium text-[var(--fg-strong)]">{puzzles.length}</span> puzzles in challenge</> : <>Total attempts: <span className="font-medium text-[var(--fg-strong)]">{total}</span></>}
         </div>
       </div>
@@ -92,43 +97,62 @@ export function SessionBuilder({ config, onChange, disabled }: Props) {
         {puzzles.map((puzzle, index) => (
           <div
             key={`${index}-${puzzle}`}
-            className={`grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)_140px_auto] gap-2 items-center rounded-[var(--radius-card)] p-3 surface-soft border ${dragIndex === index ? 'border-[var(--accent-2-border)]' : 'border-[var(--border)]'}`}
+            className={`rounded-[var(--radius-card)] p-3 surface-soft border ${dragIndex === index ? 'border-[var(--accent-2-border)]' : 'border-[var(--border)]'}`}
             draggable={!disabled}
             onDragStart={() => setDragIndex(index)}
             onDragOver={(e) => { e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); if (dragIndex !== null) reorder(dragIndex, index); setDragIndex(null); }}
             onDragEnd={() => setDragIndex(null)}
           >
-            <div className="flex items-center gap-2 md:pt-5">
-              <span className="cursor-grab text-[var(--fg-muted)] select-none" title="Drag to reorder">⋮⋮</span>
-              <span className="text-xs muted w-5">{index + 1}</span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="cursor-grab text-[var(--fg-muted)] select-none" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+                <span className="text-xs muted tabular shrink-0">{index + 1}</span>
+                <span className="text-sm font-medium text-[var(--fg-strong)] break-words">{getPuzzleName(puzzle)}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button className="btn btn-ghost btn-sm px-2" onClick={() => move(index, -1)} disabled={disabled || index === 0} title="Move up" aria-label={`Move ${getPuzzleName(puzzle)} up`}>↑</button>
+                <button className="btn btn-ghost btn-sm px-2" onClick={() => move(index, 1)} disabled={disabled || index === puzzles.length - 1} title="Move down" aria-label={`Move ${getPuzzleName(puzzle)} down`}>↓</button>
+                <button className="btn btn-sm btn-danger" onClick={() => removePuzzle(index)} disabled={disabled} aria-label={`Remove ${getPuzzleName(puzzle)}`}>Remove</button>
+              </div>
             </div>
-            <label className="block">
-              <span className="text-xs muted">Puzzle</span>
-              <select className="select mt-1" value={puzzle} disabled={disabled} onChange={(e) => changePuzzle(index, e.target.value as PuzzleType)}>
-                {PUZZLE_TYPES.map((p) => <option key={p} value={p}>{getPuzzleName(p)}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs muted">{isCombined ? 'Attempts (individual mode)' : 'Attempts'}</span>
-              <input className="input mt-1" type="number" min={1} max={200} value={attempts[index] ?? 5} disabled={disabled} onChange={(e) => changeAttempts(index, Number(e.target.value))} />
-            </label>
-            <div className="flex gap-2 justify-end md:pt-5">
-              <button className="btn btn-sm" onClick={() => move(index, -1)} disabled={disabled || index === 0} title="Move up">Up</button>
-              <button className="btn btn-sm" onClick={() => move(index, 1)} disabled={disabled || index === puzzles.length - 1} title="Move down">Down</button>
-              <button className="btn btn-sm btn-danger" onClick={() => removePuzzle(index)} disabled={disabled}>Remove</button>
+            <div className={`mt-3 grid gap-2 ${isCombined ? '' : 'sm:grid-cols-[minmax(0,1fr)_8.5rem]'}`}>
+              <label className="block min-w-0">
+                <span className="text-xs muted">Puzzle</span>
+                <select className="select mt-1" value={puzzle} disabled={disabled} onChange={(e) => changePuzzle(index, e.target.value as PuzzleType)}>
+                  {PUZZLE_TYPES.map((p) => <option key={p} value={p}>{getPuzzleName(p)}</option>)}
+                </select>
+              </label>
+              {!isCombined && (
+                <label className="block">
+                  <span className="text-xs muted">Attempts</span>
+                  <input className="input mt-1" type="number" min={1} max={200} value={attempts[index] ?? 5} disabled={disabled} onChange={(e) => changeAttempts(index, Number(e.target.value))} />
+                </label>
+              )}
             </div>
           </div>
         ))}
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-sm muted">Add puzzle</label>
-        <select className="select" style={{ width: 'auto' }} disabled={disabled} defaultValue="3x3" onChange={(e) => { addPuzzle(e.target.value as PuzzleType); e.currentTarget.value = '3x3'; }}>
-          {PUZZLE_TYPES.map((p) => <option key={p} value={p}>{getPuzzleName(p)}</option>)}
-        </select>
-        <span className="text-xs muted">Drag rows to reorder. {isCombined ? 'Order = solving/split order.' : 'Order affects interleaved scramble plan.'}</span>
+      {!isCombined && puzzles.length > 0 && (
+        <p className="text-xs muted">Attempts determine how many individual solves are generated for each puzzle.</p>
+      )}
+
+      <div className="rounded-[var(--radius-card)] border border-[var(--border)] p-3 space-y-2">
+        <span className="text-xs muted">Add puzzle</span>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <select className="select min-w-0" value={newPuzzle} disabled={disabled} onChange={(e) => setNewPuzzle(e.target.value as PuzzleType | '')}>
+            <option value="" disabled>Select a puzzle</option>
+            {availablePuzzles.map((p) => <option key={p} value={p}>{getPuzzleName(p)}</option>)}
+          </select>
+          <button className="btn btn-primary w-full sm:w-auto shrink-0" onClick={addPuzzle} disabled={disabled || !canAdd}>+ Add Puzzle</button>
+        </div>
+        {availablePuzzles.length === 0 && (
+          <p className="text-xs muted">All puzzle types are already in this session.</p>
+        )}
       </div>
+
+      <p className="text-xs muted">Drag rows to reorder. {isCombined ? 'Order sets the solving and split order.' : 'Order sets the interleaved scramble plan.'}</p>
 
       {disabled && <div className="text-xs text-[var(--accent)]">Session is active/running; reset session to edit puzzle configuration.</div>}
     </div>
